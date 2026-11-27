@@ -4,6 +4,7 @@ import {
   DealDraft,
   LedgerEntry,
   LedgerTotals,
+  SPEECH_LANGUAGES,
   SpeechLang,
 } from '../shared/ledgerTypes.ts';
 import {
@@ -12,6 +13,7 @@ import {
   formatSpokenConfirmation,
   parseMandiUtterance,
 } from './utils/mandiParser.ts';
+import { formatLocalizedClarification, getUiCopy } from './utils/i18n.ts';
 import { TopBar } from './components/TopBar.tsx';
 import { SummaryStrip } from './components/SummaryStrip.tsx';
 import { VoiceConsole } from './components/VoiceConsole.tsx';
@@ -19,11 +21,15 @@ import { DealInspector } from './components/DealInspector.tsx';
 import { PattiPreview } from './components/PattiPreview.tsx';
 import { LedgerList } from './components/LedgerList.tsx';
 import { AboutPage } from './components/AboutPage.tsx';
+import { LanguagePicker } from './components/LanguagePicker.tsx';
 import {
   ActivePage,
   MobileBottomNav,
   MobileTabId,
 } from './components/MobileBottomNav.tsx';
+
+const UI_LANG_STORAGE_KEY = 'vanitally_ui_lang';
+const VALID_LANG_SET = new Set<string>(SPEECH_LANGUAGES.map((l) => l.code));
 
 const EMPTY_TOTALS: LedgerTotals = {
   totalVolume: 0,
@@ -38,6 +44,19 @@ function getInitialPage(): ActivePage {
     return 'about';
   }
   return 'desk';
+}
+
+function getInitialUiLanguage(): SpeechLang {
+  if (typeof window === 'undefined') return 'en-IN';
+  try {
+    const saved = window.localStorage.getItem(UI_LANG_STORAGE_KEY);
+    if (saved && VALID_LANG_SET.has(saved)) {
+      return saved as SpeechLang;
+    }
+  } catch {
+    // Ignore storage access restrictions
+  }
+  return 'en-IN';
 }
 
 function base64ToBlobUrl(base64: string, mimeType: string): string {
@@ -55,8 +74,14 @@ export default function App() {
   const [activeMobileTab, setActiveMobileTab] = useState<MobileTabId>(() =>
     getInitialPage() === 'about' ? 'about' : 'voice',
   );
-  const [language, setLanguage] = useState<SpeechLang>('hi-IN');
-  const [draft, setDraft] = useState<DealDraft>(() => createEmptyDraft('hi-IN'));
+  const [uiLanguage, setUiLanguage] = useState<SpeechLang>(getInitialUiLanguage);
+  const [language, setLanguage] = useState<SpeechLang>(() => {
+    const initial = getInitialUiLanguage();
+    return initial === 'en-IN' ? 'hi-IN' : initial;
+  });
+  const [draft, setDraft] = useState<DealDraft>(() =>
+    createEmptyDraft(getInitialUiLanguage() === 'en-IN' ? 'hi-IN' : getInitialUiLanguage()),
+  );
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [totals, setTotals] = useState<LedgerTotals>(EMPTY_TOTALS);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
@@ -74,6 +99,17 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
+
+  const t = useMemo(() => getUiCopy(uiLanguage), [uiLanguage]);
+
+  useEffect(() => {
+    document.documentElement.lang = uiLanguage;
+    try {
+      window.localStorage.setItem(UI_LANG_STORAGE_KEY, uiLanguage);
+    } catch {
+      // Ignore storage quota or sandbox errors
+    }
+  }, [uiLanguage]);
 
   const stopSpeaking = useCallback(() => {
     if (ttsAbortRef.current) {
@@ -143,7 +179,6 @@ export default function App() {
       setVoiceError(null);
       setIsVoiceLoading(true);
 
-      // Prepare/reuse an Audio element inside the user gesture for mobile Safari & Chrome reliability
       if (!audioRef.current) {
         audioRef.current = new Audio();
       }
@@ -274,6 +309,13 @@ export default function App() {
     [handleNavigatePage],
   );
 
+  const handleUiLanguageChange = useCallback((nextLang: SpeechLang) => {
+    setUiLanguage(nextLang);
+    setLanguage(nextLang);
+    setDraft((prev) => ({ ...prev, language: nextLang }));
+    setLastModeFeedback(null);
+  }, []);
+
   const hasDraftActivity = useMemo(
     () =>
       Boolean(
@@ -290,8 +332,16 @@ export default function App() {
     if (!hasDraftActivity) {
       return { missingFields: [], clarificationPrompt: null };
     }
-    return evaluateDraftCompleteness(draft);
-  }, [draft, hasDraftActivity]);
+    const evaluated = evaluateDraftCompleteness(draft);
+    return {
+      missingFields: evaluated.missingFields,
+      clarificationPrompt: formatLocalizedClarification(
+        evaluated.missingFields,
+        draft,
+        uiLanguage,
+      ),
+    };
+  }, [draft, hasDraftActivity, uiLanguage]);
 
   const selectedEntry = useMemo(
     () => entries.find((e) => e.id === selectedEntryId) ?? null,
@@ -314,12 +364,12 @@ export default function App() {
 
     if (result.isInlineEdit && result.updatedFields.length > 0) {
       setLastModeFeedback(
-        `Inline update applied (${result.updatedFields.join(', ')}) without clearing existing fields.`,
+        `${t.feedbackInlineUpdate} (${result.updatedFields.join(', ')})`,
       );
     } else if (result.missingFields.length > 0) {
-      setLastModeFeedback('Partial deal captured — missing critical fields highlighted in amber.');
+      setLastModeFeedback(t.feedbackPartialDeal);
     } else {
-      setLastModeFeedback('Deal parsed cleanly. Review totals or confirm to save.');
+      setLastModeFeedback(t.feedbackParsedClean);
     }
   };
 
@@ -347,7 +397,7 @@ export default function App() {
 
   const handleSpeakPrompt = () => {
     if (clarificationPrompt) {
-      void speakText(clarificationPrompt, draft.language);
+      void speakText(clarificationPrompt, uiLanguage);
     }
   };
 
@@ -378,7 +428,7 @@ export default function App() {
       setSelectedEntryId(data.entry.id);
       setDraft(createEmptyDraft(language));
       setLastModeFeedback(
-        `Saved ${data.entry.receiptNo} for ${data.entry.partyName}. WhatsApp Patti is ready to copy.`,
+        `${t.feedbackSavedPrefix} ${data.entry.receiptNo} (${data.entry.partyName}). ${t.feedbackSavedSuffix}`,
       );
 
       const confirmationSpeech = formatSpokenConfirmation(data.entry, []);
@@ -444,7 +494,7 @@ export default function App() {
       setTotals(data.totals);
       setSelectedEntryId(null);
       setDraft(createEmptyDraft(language));
-      setLastModeFeedback('Demo Mandi ledger restored to sample entries.');
+      setLastModeFeedback(t.feedbackDemoRestored);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not reset demo ledger.');
     } finally {
@@ -456,6 +506,7 @@ export default function App() {
     <div id="top" className="min-h-screen bg-[#f6f5f0] text-[#132a22]">
       <TopBar
         activePage={activePage}
+        t={t}
         onNavigatePage={handleNavigatePage}
         onResetDemo={handleResetDemo}
         isResetting={isResetting}
@@ -463,26 +514,37 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 sm:pt-6 md:pb-10 lg:px-8 lg:py-8">
         {activePage === 'about' ? (
-          <AboutPage onBackToDesk={() => handleNavigatePage('desk', 'top')} />
+          <AboutPage
+            uiLanguage={uiLanguage}
+            t={t}
+            onUiLanguageChange={handleUiLanguageChange}
+            onBackToDesk={() => handleNavigatePage('desk', 'top')}
+          />
         ) : (
           <>
-            {/* Focused Workspace Title */}
-            <div className="mb-5 sm:mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h1 className="font-display text-2xl font-bold tracking-tight text-[#163a2e] sm:text-3xl text-balance">
-                  Mandi Voice Ledger &amp; Patti Desk
+            {/* Focused Workspace Title + Interface Language Switcher */}
+            <div className="mb-5 sm:mb-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+              <div className="min-w-0">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-[#163a2e] sm:text-3xl text-balance leading-snug">
+                  {t.deskTitle}
                 </h1>
-                <p className="text-sm text-[#475d54]">
-                  Hands-free vernacular trade capture for Arhatiyas — Hindi, Telugu, Kannada, Tamil, Malayalam, Gujarati, Marathi &amp; English.
-                </p>
+                <p className="mt-1 text-sm text-[#475d54]">{t.deskSubtitle}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => handleNavigatePage('about')}
-                className="self-start sm:self-auto text-xs font-semibold text-[#163a2e] underline underline-offset-4 hover:text-[#b56422] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                How VaniTally works
-              </button>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <LanguagePicker
+                  uiLanguage={uiLanguage}
+                  label={t.interfaceLanguageLabel}
+                  onChange={handleUiLanguageChange}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleNavigatePage('about')}
+                  className="min-h-[44px] px-1 text-xs font-semibold text-[#163a2e] underline underline-offset-4 hover:text-[#b56422] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {t.howItWorksLink}
+                </button>
+              </div>
             </div>
 
             {loadError && (
@@ -504,7 +566,7 @@ export default function App() {
             )}
 
             {/* Running Totals Strip */}
-            <SummaryStrip totals={totals} isLoading={isLoading} />
+            <SummaryStrip totals={totals} isLoading={isLoading} t={t} />
 
             {/* 2-Column Workspace Grid */}
             <div className="mt-5 sm:mt-6 grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12 lg:items-start">
@@ -513,6 +575,7 @@ export default function App() {
                 <VoiceConsole
                   language={language}
                   activeUtterance={draft.rawUtterance}
+                  t={t}
                   onLanguageChange={handleLanguageChange}
                   onUtteranceSubmit={handleUtteranceSubmit}
                   lastModeFeedback={lastModeFeedback}
@@ -522,6 +585,7 @@ export default function App() {
                   draft={draft}
                   missingFields={missingFields}
                   clarificationPrompt={clarificationPrompt}
+                  t={t}
                   onUpdateField={handleUpdateField}
                   onReadBack={handleReadBackDraft}
                   onStopSpeaking={stopSpeaking}
@@ -540,6 +604,7 @@ export default function App() {
                 <PattiPreview
                   draft={draft}
                   selectedEntry={selectedEntry}
+                  t={t}
                   onClearSelectedEntry={() => setSelectedEntryId(null)}
                   onReadReceipt={handleReadReceipt}
                   onStopSpeaking={stopSpeaking}
@@ -551,6 +616,7 @@ export default function App() {
                   entries={entries}
                   isLoading={isLoading}
                   selectedEntryId={selectedEntryId}
+                  t={t}
                   onSelectEntry={(entry) => {
                     setSelectedEntryId(entry.id);
                     if (window.innerWidth < 1024) {
@@ -569,6 +635,7 @@ export default function App() {
       <MobileBottomNav
         activePage={activePage}
         activeTab={activeMobileTab}
+        t={t}
         onSelectTab={handleMobileTabSelect}
       />
     </div>

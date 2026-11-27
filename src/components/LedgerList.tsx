@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, Download, FileText, Search, Trash2 } from 'lucide-react';
 import { formatINR, LedgerEntry } from '../../shared/ledgerTypes.ts';
 import { buildLedgerCsv } from '../utils/csvExport.ts';
+import type { UiCopy } from '../utils/i18n.ts';
 
 type LedgerFilter = 'all' | 'udhaar' | 'settled';
 
@@ -9,6 +10,7 @@ interface LedgerListProps {
   entries: LedgerEntry[];
   isLoading: boolean;
   selectedEntryId: string | null;
+  t: UiCopy;
   onSelectEntry: (entry: LedgerEntry) => void;
   onSettleCash: (entry: LedgerEntry, newCashPaid: number) => Promise<void>;
   onDeleteEntry: (id: string) => Promise<void>;
@@ -18,6 +20,7 @@ export function LedgerList({
   entries,
   isLoading,
   selectedEntryId,
+  t,
   onSelectEntry,
   onSettleCash,
   onDeleteEntry,
@@ -83,25 +86,25 @@ export function LedgerList({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-semibold text-[#163a2e]">
-            Confirmed Mandi Ledger
+            {t.ledgerTitle}
           </h2>
           <p className="mt-0.5 text-sm text-[#5a6d65]">
-            Persisted locally across sessions · {entries.length}{' '}
-            {entries.length === 1 ? 'record' : 'records'}
+            {t.ledgerPersistedPrefix} · {entries.length}{' '}
+            {entries.length === 1 ? t.recordSingular : t.recordPlural}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div
             role="group"
-            aria-label="Filter ledger entries"
+            aria-label={t.ledgerTitle}
             className="inline-flex max-w-full overflow-x-auto rounded-lg border border-[#e2dfd6] bg-[#f6f5f0] p-1"
           >
             {(
               [
-                { id: 'all', label: 'All' },
-                { id: 'udhaar', label: 'Udhaar Pending' },
-                { id: 'settled', label: 'Settled' },
+                { id: 'all', label: t.filterAll },
+                { id: 'udhaar', label: t.filterUdhaar },
+                { id: 'settled', label: t.filterSettled },
               ] as const
             ).map((tab) => {
               const active = filter === tab.id;
@@ -129,7 +132,7 @@ export function LedgerList({
             className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-[#d6d2c7] bg-white px-3 py-1.5 text-xs font-semibold text-[#163a2e] hover:bg-[#f2f0e8] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Download CSV</span>
+            <span>{t.downloadCsvBtn}</span>
           </button>
         </div>
       </div>
@@ -141,14 +144,14 @@ export function LedgerList({
           aria-hidden="true"
         />
         <label htmlFor="ledger-search" className="sr-only">
-          Search party, commodity, or slip number
+          {t.searchPlaceholder}
         </label>
         <input
           id="ledger-search"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search party, commodity, or slip (e.g., Rameshwar, mirchi, VT-101)..."
+          placeholder={t.searchPlaceholder}
           className="min-h-[44px] w-full rounded-xl border border-[#d6d2c7] bg-[#faf9f6] pl-10 pr-3.5 text-base sm:text-sm text-[#132a22] placeholder:text-[#7c8c85] focus:border-[#163a2e] focus:bg-white focus:outline-none"
         />
       </div>
@@ -164,13 +167,9 @@ export function LedgerList({
         </div>
       ) : filteredEntries.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-[#d6d2c7] bg-[#faf9f6] px-4 py-8 text-center">
-          <p className="text-sm font-medium text-[#3d544b]">
-            No matching Mandi transactions found.
-          </p>
+          <p className="text-sm font-medium text-[#3d544b]">{t.noMatchesTitle}</p>
           <p className="mt-1 text-xs text-[#6f7f78]">
-            {entries.length === 0
-              ? 'Speak or tap a sample utterance on the left to record your first deal.'
-              : 'Clear your search or switch the filter tab to view other entries.'}
+            {entries.length === 0 ? t.noMatchesEmptyHint : t.noMatchesFilterHint}
           </p>
         </div>
       ) : (
@@ -210,14 +209,14 @@ export function LedgerList({
                       <span className="font-mono">{formatINR(entry.rate)}</span>
                       <span className="text-[#5a6d65]">
                         {' '}
-                        · Arhat {entry.commissionPct}% (-{formatINR(entry.commissionAmount)})
+                        · {t.commissionShortLabel} {entry.commissionPct}% (-{formatINR(entry.commissionAmount)})
                       </span>
                     </p>
                   </div>
 
                   <div className="flex items-baseline justify-between gap-4 sm:flex-col sm:items-end sm:gap-0.5 shrink-0">
                     <p className="font-mono text-sm font-bold text-[#163a2e] tabular-nums">
-                      Net {formatINR(entry.netPayable)}
+                      {t.netPrefix} {formatINR(entry.netPayable)}
                     </p>
                     <p
                       className={`font-mono text-xs font-semibold tabular-nums ${
@@ -225,8 +224,8 @@ export function LedgerList({
                       }`}
                     >
                       {entry.udhaar > 0
-                        ? `Baaki Udhaar: ${formatINR(entry.udhaar)}`
-                        : `Paid ${formatINR(entry.cashPaid)} · Settled`}
+                        ? `${t.baakiUdhaarPrefix}: ${formatINR(entry.udhaar)}`
+                        : `${t.paidPrefix} ${formatINR(entry.cashPaid)} · ${t.settledLabel}`}
                     </p>
                   </div>
                 </div>
@@ -234,7 +233,7 @@ export function LedgerList({
                 {/* Action controls */}
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-[#6f7f78] tabular-nums">
-                    Cash Paid: {formatINR(entry.cashPaid)}
+                    {t.cashPaidPrefix}: {formatINR(entry.cashPaid)}
                   </span>
 
                   <div className="flex items-center gap-2">
@@ -248,7 +247,7 @@ export function LedgerList({
                       }`}
                     >
                       <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Patti</span>
+                      <span>{t.pattiBtn}</span>
                     </button>
 
                     {entry.udhaar > 0 && (
@@ -259,7 +258,7 @@ export function LedgerList({
                         className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-[#c97b36]/40 bg-[#fdf6ec] px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs font-semibold text-[#8b4b13] hover:bg-[#faecd9] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Settle Udhaar</span>
+                        <span>{t.settleUdhaarBtn}</span>
                       </button>
                     )}
 

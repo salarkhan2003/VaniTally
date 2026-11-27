@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, MicOff, Send, Sparkles } from 'lucide-react';
 import { SPEECH_LANGUAGES, SpeechLang } from '../../shared/ledgerTypes.ts';
+import type { UiCopy } from '../utils/i18n.ts';
 
 interface SampleUtterance {
   id: string;
@@ -44,35 +45,35 @@ export const SAMPLE_UTTERANCES: readonly SampleUtterance[] = [
 export const REGIONAL_SAMPLE_UTTERANCES: readonly SampleUtterance[] = [
   {
     id: 'kannada-sample',
-    label: 'Kannada',
+    label: 'ಕನ್ನಡ',
     lang: 'kn-IN',
     text: 'Basavaraj raitha, 20 cheela eerulli, 1250 bele, 3% commission, 10000 nagadu kotte, baki saala',
     hint: 'kn-IN',
   },
   {
     id: 'tamil-sample',
-    label: 'Tamil',
+    label: 'தமிழ்',
     lang: 'ta-IN',
     text: 'Murugan vivasayi, 16 mootai vengayam, 1400 vilai, 2% commission, 8000 rokkam kuduthen, baaki kadan',
     hint: 'ta-IN',
   },
   {
     id: 'malayalam-sample',
-    label: 'Malayalam',
+    label: 'മലയാളം',
     lang: 'ml-IN',
     text: 'Thomas karshakan, 12 chaakku mulaku, 4200 vila, 3% commission, 20000 panam thannu, baaki',
     hint: 'ml-IN',
   },
   {
     id: 'gujarati-sample',
-    label: 'Gujarati',
+    label: 'ગુજરાતી',
     lang: 'gu-IN',
     text: 'Patel khedut, 25 guni dungri, 950 bhav, 4% commission, 12000 rokda aapya, baki udhaar',
     hint: 'gu-IN',
   },
   {
     id: 'marathi-sample',
-    label: 'Marathi',
+    label: 'मराठी',
     lang: 'mr-IN',
     text: 'Ganesh shetkari, 30 goni kanda, 1300 dar, 4% dalali, 15000 rokh dile, baaki udhaar',
     hint: 'mr-IN',
@@ -123,6 +124,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 interface VoiceConsoleProps {
   language: SpeechLang;
   activeUtterance: string;
+  t: UiCopy;
   onLanguageChange: (lang: SpeechLang) => void;
   onUtteranceSubmit: (utterance: string, langOverride?: SpeechLang) => void;
   lastModeFeedback: string | null;
@@ -131,6 +133,7 @@ interface VoiceConsoleProps {
 export function VoiceConsole({
   language,
   activeUtterance,
+  t,
   onLanguageChange,
   onUtteranceSubmit,
   lastModeFeedback,
@@ -171,9 +174,7 @@ export function VoiceConsole({
     setMicError(null);
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      setMicError(
-        'Browser speech recognition is unavailable here. Use the text box or tap a sample utterance below.',
-      );
+      setMicError(t.speechUnsupportedHint);
       return;
     }
 
@@ -211,13 +212,11 @@ export function VoiceConsole({
 
       recognition.onerror = (event) => {
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          setMicError(
-            'Microphone permission denied. Allow mic access or test instantly with the sample utterances below.',
-          );
+          setMicError(t.micDeniedError);
         } else if (event.error === 'no-speech') {
-          setMicError('No speech detected. Tap the mic and speak clearly.');
+          setMicError(t.micNoSpeechError);
         } else if (event.error !== 'aborted') {
-          setMicError(`Voice capture error (${event.error}). You can type or use sample deals below.`);
+          setMicError(t.micGenericError);
         }
         setIsListening(false);
       };
@@ -236,7 +235,7 @@ export function VoiceConsole({
       recognition.start();
       setIsListening(true);
     } catch {
-      setMicError('Could not start microphone. Please use Chrome/Edge or test with sample buttons.');
+      setMicError(t.micStartFailedError);
       setIsListening(false);
     }
   };
@@ -266,6 +265,22 @@ export function VoiceConsole({
     onUtteranceSubmit(sample.text, sample.lang);
   };
 
+  const localizedCoreSamples = SAMPLE_UTTERANCES.map((sample) => {
+    if (sample.id === 'hinglish-full') {
+      return { ...sample, label: t.sampleHinglishLabel };
+    }
+    if (sample.id === 'telugu-full') {
+      return { ...sample, label: t.sampleTeluguLabel };
+    }
+    if (sample.id === 'missing-rate') {
+      return { ...sample, label: t.sampleMissingRateLabel, hint: t.sampleHintGuardrail };
+    }
+    if (sample.id === 'inline-edit') {
+      return { ...sample, label: t.sampleInlineEditLabel, hint: t.sampleHintUpdatesRate };
+    }
+    return sample;
+  });
+
   return (
     <section
       id="voice-desk"
@@ -273,17 +288,15 @@ export function VoiceConsole({
     >
       <div>
         <h2 className="font-display text-lg font-semibold text-[#163a2e]">
-          Vernacular Voice Capture
+          {t.voiceTitle}
         </h2>
-        <p className="mt-0.5 text-sm text-[#5a6d65]">
-          Select your Mandi language and speak a transaction or inline edit.
-        </p>
+        <p className="mt-0.5 text-sm text-[#5a6d65]">{t.voiceSubtitle}</p>
       </div>
 
       {/* 8-Language Selector Grid */}
       <div
         role="group"
-        aria-label="Speech recognition language"
+        aria-label={t.voiceLangAria}
         className="mt-3.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#e2dfd6] bg-[#f6f5f0] p-1.5 sm:grid-cols-4"
       >
         {SPEECH_LANGUAGES.map((opt) => {
@@ -312,7 +325,7 @@ export function VoiceConsole({
           type="button"
           onClick={handleMicToggle}
           aria-pressed={isListening}
-          className={`inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl px-5 py-3 text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163a2e] ${
+          className={`inline-flex min-h-[52px] w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl px-5 py-3 text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163a2e] ${
             isListening
               ? 'bg-[#c97b36] text-white shadow-sm'
               : 'bg-[#163a2e] text-white hover:bg-[#1f4e3e] active:scale-[0.98]'
@@ -321,26 +334,26 @@ export function VoiceConsole({
           {isListening ? (
             <>
               <MicOff className="h-5 w-5" aria-hidden="true" />
-              <span>Listening ({language}) — Stop</span>
+              <span>{t.listeningStop}</span>
             </>
           ) : (
             <>
               <Mic className="h-5 w-5" aria-hidden="true" />
-              <span>Push to Talk</span>
+              <span>{t.pushToTalk}</span>
             </>
           )}
         </button>
 
         <form onSubmit={handleManualSubmit} className="flex min-w-0 flex-1 gap-2">
           <label htmlFor="utterance-input" className="sr-only">
-            Voice transcript or typed command
+            {t.transcriptPlaceholder}
           </label>
           <input
             id="utterance-input"
             type="text"
             value={isListening && interimText ? interimText : transcriptInput}
             onChange={(e) => setTranscriptInput(e.target.value)}
-            placeholder="Or type / paste Mandi utterance..."
+            placeholder={t.transcriptPlaceholder}
             className="min-h-[52px] min-w-0 w-full flex-1 rounded-xl border border-[#d6d2c7] bg-[#faf9f6] px-3.5 py-2.5 text-base sm:text-sm text-[#132a22] placeholder:text-[#7c8c85] focus:border-[#163a2e] focus:bg-white focus:outline-none"
           />
           <button
@@ -349,15 +362,13 @@ export function VoiceConsole({
             className="inline-flex min-h-[52px] min-w-[52px] items-center justify-center gap-1.5 rounded-xl border border-[#d6d2c7] bg-[#f6f5f0] px-4 py-2.5 text-sm font-semibold text-[#163a2e] hover:bg-[#eae7de] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Send className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Parse</span>
+            <span className="hidden sm:inline">{t.parseBtn}</span>
           </button>
         </form>
       </div>
 
       {!speechSupported && !micError && (
-        <p className="mt-2.5 text-xs text-[#6f7f78]">
-          Web Speech API is not supported in this browser; use the input bar or sample buttons below.
-        </p>
+        <p className="mt-2.5 text-xs text-[#6f7f78]">{t.speechUnsupportedHint}</p>
       )}
 
       {micError && (
@@ -379,14 +390,14 @@ export function VoiceConsole({
       <div className="mt-5 border-t border-[#ece9e0] pt-4">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475d54]">
-            <Sparkles className="h-3.5 w-3.5 text-[#c97b36]" aria-hidden="true" />
-            Core Test Utterances (No Mic Needed)
+            <Sparkles className="h-3.5 w-3.5 text-[#c97b36] shrink-0" aria-hidden="true" />
+            <span>{t.coreSamplesHeading}</span>
           </span>
-          <span className="text-xs text-[#6f7f78]">{language}</span>
+          <span className="text-xs text-[#6f7f78] shrink-0">{language}</span>
         </div>
 
         <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {SAMPLE_UTTERANCES.map((sample) => {
+          {localizedCoreSamples.map((sample) => {
             const isSelected = activeUtterance.trim() === sample.text;
             return (
               <button
@@ -394,25 +405,27 @@ export function VoiceConsole({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => handleSampleClick(sample)}
-                className={`flex min-h-[44px] flex-col items-start rounded-xl px-3.5 py-2.5 text-left active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163a2e] ${
+                className={`flex min-h-[48px] flex-col items-start rounded-xl px-3.5 py-2.5 text-left active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163a2e] ${
                   isSelected
                     ? 'border-2 border-[#163a2e] bg-[#ebf2ee] shadow-xs'
                     : 'border border-[#e2dfd6] bg-[#faf9f6] hover:border-[#163a2e]/40 hover:bg-[#f2f0e8]'
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-[#163a2e]">
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
                     {isSelected && (
                       <Check className="h-3.5 w-3.5 text-[#163a2e] shrink-0" aria-hidden="true" />
                     )}
-                    <span>{sample.label}</span>
+                    <span className="truncate">{sample.label}</span>
                   </span>
                   <span
                     className={
-                      isSelected ? 'font-semibold text-[#163a2e]' : 'font-normal text-[#6f7f78]'
+                      isSelected
+                        ? 'font-semibold text-[#163a2e] whitespace-nowrap shrink-0'
+                        : 'font-normal text-[#6f7f78] whitespace-nowrap shrink-0'
                     }
                   >
-                    {isSelected ? `Selected · ${sample.hint}` : sample.hint}
+                    {isSelected ? `${t.selectedLabel} · ${sample.hint}` : sample.hint}
                   </span>
                 </div>
                 <p className="mt-1 line-clamp-2 text-xs text-[#4a5e56]">
@@ -425,9 +438,7 @@ export function VoiceConsole({
 
         {/* Regional Languages Sample Strip */}
         <div className="mt-3.5">
-          <p className="text-xs font-semibold text-[#5a6d65]">
-            Regional Mandi Samples (Tap to Test)
-          </p>
+          <p className="text-xs font-semibold text-[#5a6d65]">{t.regionalSamplesHeading}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {REGIONAL_SAMPLE_UTTERANCES.map((sample) => {
               const isSelected = activeUtterance.trim() === sample.text;

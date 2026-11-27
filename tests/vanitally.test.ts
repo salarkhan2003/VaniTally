@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import {
   computeLedgerMath,
   computeLedgerTotals,
+  SPEECH_LANGUAGES,
 } from '../shared/ledgerTypes.ts';
 import {
   createEmptyDraft,
@@ -15,6 +16,11 @@ import {
   parseMandiUtterance,
 } from '../src/utils/mandiParser.ts';
 import { buildLedgerCsv } from '../src/utils/csvExport.ts';
+import {
+  formatLocalizedClarification,
+  getUiCopy,
+  UI_TRANSLATIONS,
+} from '../src/utils/i18n.ts';
 
 test('Parses Hinglish (hi-IN) full deal accurately', () => {
   const input =
@@ -468,4 +474,60 @@ test('Exports RFC-4180 CSV with formula-injection protection', () => {
   assert.ok(csv.includes('"pyaz, red"'));
   assert.ok(csv.includes('"9600"'));
 });
+
+test('Provides complete UI translations and localized clarification prompts for all 8 languages', () => {
+  assert.equal(SPEECH_LANGUAGES.length, 8);
+  const referenceKeys = Object.keys(UI_TRANSLATIONS['en-IN']).sort();
+
+  for (const langConfig of SPEECH_LANGUAGES) {
+    const copy = UI_TRANSLATIONS[langConfig.code];
+    assert.ok(copy, `Missing UI translation pack for ${langConfig.code}`);
+    assert.deepEqual(
+      Object.keys(copy).sort(),
+      referenceKeys,
+      `Key mismatch in UI translation pack for ${langConfig.code}`,
+    );
+
+    for (const [key, value] of Object.entries(copy)) {
+      if (typeof value === 'string') {
+        assert.ok(
+          value.trim().length > 0,
+          `Empty string for ${langConfig.code}.${key}`,
+        );
+      } else if (Array.isArray(value)) {
+        assert.ok(value.length > 0, `Empty array for ${langConfig.code}.${key}`);
+        for (const item of value) {
+          if (typeof item === 'string') {
+            assert.ok(
+              item.trim().length > 0,
+              `Empty array item in ${langConfig.code}.${key}`,
+            );
+          } else if (item && typeof item === 'object') {
+            for (const fieldVal of Object.values(item)) {
+              assert.ok(
+                typeof fieldVal === 'string' && fieldVal.trim().length > 0,
+                `Empty object field in ${langConfig.code}.${key}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    assert.equal(getUiCopy(langConfig.code), copy);
+
+    const draft = {
+      ...createEmptyDraft(langConfig.code),
+      partyName: 'Suresh',
+      quantity: 12,
+      unit: 'crate' as const,
+      commodity: 'tamatar' as const,
+      rate: null,
+    };
+    const prompt = formatLocalizedClarification(['rate'], draft, langConfig.code);
+    assert.ok(prompt && prompt.trim().length > 0);
+    assert.equal(formatLocalizedClarification([], draft, langConfig.code), null);
+  }
+});
+
 

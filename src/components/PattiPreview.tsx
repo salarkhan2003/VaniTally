@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Check, Copy, ExternalLink, FileText, Square, Volume2 } from 'lucide-react';
 import { DealDraft, LedgerEntry } from '../../shared/ledgerTypes.ts';
 import { formatWhatsAppPatti } from '../utils/mandiParser.ts';
+import type { UiCopy } from '../utils/i18n.ts';
 
 interface PattiPreviewProps {
   draft: DealDraft;
   selectedEntry: LedgerEntry | null;
+  t: UiCopy;
   onClearSelectedEntry: () => void;
   onReadReceipt: (deal: DealDraft | LedgerEntry) => void;
   onStopSpeaking: () => void;
@@ -16,6 +18,7 @@ interface PattiPreviewProps {
 export function PattiPreview({
   draft,
   selectedEntry,
+  t,
   onClearSelectedEntry,
   onReadReceipt,
   onStopSpeaking,
@@ -49,7 +52,7 @@ export function PattiPreview({
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       } catch {
-        setCopyError('Clipboard blocked by browser. Select and copy text manually.');
+        setCopyError(t.clipboardBlockedError);
       }
     }
   };
@@ -63,15 +66,13 @@ export function PattiPreview({
         <div className="flex items-center gap-2 min-w-0">
           <FileText className="h-4 w-4 shrink-0 text-[#e4a66a]" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="font-display text-base font-semibold truncate">
-              WhatsApp Patti Preview
-            </h2>
+            <h2 className="font-display text-base font-semibold truncate">{t.pattiTitle}</h2>
             <p className="text-xs text-[#c7d3ce] truncate">
               {selectedEntry
-                ? `Saved Slip ${selectedEntry.receiptNo} · ${selectedEntry.partyName}`
+                ? `${t.pattiSavedSlipPrefix} ${selectedEntry.receiptNo} · ${selectedEntry.partyName}`
                 : draft.partyName.trim()
-                  ? `Active Draft · ${draft.partyName.trim()}`
-                  : 'Active Draft Preview'}
+                  ? `${t.pattiActiveDraftPrefix} · ${draft.partyName.trim()}`
+                  : t.pattiActiveDraftDefault}
             </p>
           </div>
         </div>
@@ -82,7 +83,7 @@ export function PattiPreview({
             onClick={onClearSelectedEntry}
             className="min-h-[36px] rounded-lg border border-white/25 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Back to Draft
+            {t.backToDraftBtn}
           </button>
         )}
       </div>
@@ -106,13 +107,13 @@ export function PattiPreview({
           >
             {copied ? (
               <>
-                <Check className="h-4 w-4" aria-hidden="true" />
-                <span>Copied WhatsApp Patti</span>
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t.copiedPattiBtn}</span>
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4" aria-hidden="true" />
-                <span>Copy WhatsApp Patti</span>
+                <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t.copyPattiBtn}</span>
               </>
             )}
           </button>
@@ -123,8 +124,8 @@ export function PattiPreview({
             rel="noopener noreferrer"
             className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#163a2e] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1f4e3e] active:scale-[0.98] transition-all whitespace-nowrap"
           >
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            <span>Share on WhatsApp</span>
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.shareWhatsAppBtn}</span>
           </a>
 
           <button
@@ -142,13 +143,13 @@ export function PattiPreview({
           >
             {isSpeaking ? (
               <>
-                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Stop Voice</span>
+                <Square className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+                <span>{t.stopVoiceBtn}</span>
               </>
             ) : (
               <>
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
-                <span>{isVoiceLoading ? 'Preparing...' : 'Read Patti'}</span>
+                <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{isVoiceLoading ? t.preparingShort : t.readPattiBtn}</span>
               </>
             )}
           </button>
