@@ -1,0 +1,10 @@
+{
+  "name": "Remix VaniTally",
+  "description": "Hands-free vernacular voice ledger for Indian agricultural Mandi commission agents (Arhatiyas) and clerks.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
